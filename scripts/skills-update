@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Update the global skills by hand, with a backup.
+
+  skills-update          back up, update, verify, check
+  skills-update --undo   restore the newest backup
+"""
+import os
+import re
+import runpy
+import shutil
+import subprocess
+import sys
+import tarfile
+import time
+from pathlib import Path
+
+HOME = Path.home()
+STATE = HOME / ".local/state/abdullah-skills"
+BACKUPS = STATE / "update-backups"
+SKILLS = HOME / ".agents/skills"
+LOCK = HOME / ".agents/.skill-lock.json"
+REPO = Path(__file__).resolve().parent.parent  # resolved: we run through a PATH link
+KEEP = 5
+
+
+def managed_items():
+    """Everything an update may change. Never abdullah-skills or other links."""
+    items = [p for p in sorted(SKILLS.iterdir())
+             if p.name != "abdullah-skills" and not p.is_symlink() and p.is_dir()]
+    names = {p.name for p in items}
+    claude = HOME / ".claude/skills"
+    # Claude gets a link per skill, except Impeccable, which has its own build there.
+    items += [claude / n for n in sorted(names) if os.path.lexists(claude / n)]
+    items += sorted((HOME / ".claude/agents").glob("impeccable-*.md"))
+    if LOCK.exists():
+        items.append(LOCK)
+    return items
+
+
+def backup():
+    BACKUPS.mkdir(parents=True, exist_ok=True)
+    os.chmod(BACKUPS, 0o700)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    target, number = BACKUPS / f"{stamp}.tar.gz", 0
+    while target.exists():
+        number += 1
+        target = BACKUPS / f"{stamp}-{number}.tar.gz"
+    partial = target.with_suffix(".partial")
+    with tarfile.open(partial, "w:gz") as archive:
+        for item in managed_items():
+            archive.add(item, arcname=str(item.relative_to(HOME)))
+    partial.rename(target)
+    for old in archives()[:-KEEP]:
+        old.unlink()
+    print(f"Backup: {target}")
+
+
+def archives():
+    return sorted(BACKUPS.glob("*.tar.gz"), key=lambda p: (p.stat().st_mtime_ns, p.name))
+
+
+def unit_of(name):
+    """The skill folder, link or file that a backed-up path belongs to."""
+    parts = Path(name).parts
+    if parts[:2] in ((".agents", "skills"), (".claude", "skills"), (".claude", "agents")):
+        return Path(*parts[:3])
+    return Path(*parts)
+
+
+def undo():
+    found = archives()
+    if not found:
+        print("No backup to restore.")
+        return 1
+    with tarfile.open(found[-1]) as archive:
+        members = archive.getmembers()
+        units = sorted({unit_of(m.name) for m in members})
+        for unit in units:
+            if unit.is_absolute() or ".." in unit.parts or "abdullah-skills" in unit.parts:
+                raise SystemExit(f"Refusing to restore unexpected path: {unit}")
+        for unit in units:  # replace one skill at a time, never a whole skills folder
+            path = HOME / unit
+            if path.is_symlink() or path.is_file():
+                path.unlink()
+            elif path.is_dir():
+                shutil.rmtree(path)
+        archive.extractall(HOME, members)
+    print(f"Restored {len(units)} items from {found[-1]}")
+    return 0
+
+
+def table_skills():
+    """Skill names in backticks in SKILL.md's 'Picking skills' table."""
+    text = (REPO / "SKILL.md").read_text()
+    section = text.split("## Picking skills", 1)[1].split("\n## ", 1)[0]
+    rows = [line for line in section.splitlines() if line.startswith("|")]
+    return sorted({n for row in rows for n in re.findall(r"`([a-z0-9-]+)`", row)})
+
+
+def step(title, command):
+    print(f"\n== {title}")
+    return subprocess.run(command, cwd=str(HOME)).returncode
+
+
+def main():
+    if sys.argv[1:] == ["--undo"]:
+        return undo()
+    if sys.argv[1:]:
+        print(__doc__.strip())
+        return 0 if sys.argv[1] in ("-h", "--help") else 2
+
+    runpy.run_path(str(REPO / "scripts/check-updates"))["use_wsl_node"]()
+    backup()
+    failed = []
+    # No -y after "update": you see its security warnings and answer yourself.
+    if step("skills", ["npx", "-y", "skills@latest", "update", "-g"]):
+        failed.append("skills update")
+    if step("impeccable", ["npx", "-y", "impeccable@latest", "update", "--user"]):
+        failed.append("impeccable update")
+
+    print("\n== installed skills")
+    names = table_skills()
+    missing = [n for n in names if not (SKILLS / n / "SKILL.md").is_file()]
+    print(f"Missing: {', '.join(missing)}" if missing else f"All {len(names)} are installed.")
+
+    step("check", [sys.executable, str(REPO / "scripts/check-updates")])
+    if failed:
+        print(f"\nFailed: {', '.join(failed)}. Undo with: skills-update --undo")
+    return 1 if failed or missing else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

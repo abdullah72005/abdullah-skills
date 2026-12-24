@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Write one line to outdated.txt when a global skill is behind. No AI calls.
+
+  check-updates           check now
+  check-updates --if-due  check only if the last good check is over a week old
+"""
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HOME = Path.home()
+STATE = HOME / ".local/state/abdullah-skills"
+OUTDATED = STATE / "outdated.txt"
+LOG = STATE / "check.log"
+API = "https://impeccable.style/api/version"
+IMPECCABLE = (HOME / ".agents/skills/impeccable/SKILL.md",
+              HOME / ".claude/skills/impeccable/SKILL.md")
+WEEK, DAY = 7 * 86400, 86400
+
+
+def use_wsl_node():
+    """Background shells don't load nvm, so put its newest Node first on PATH."""
+    versions = sorted((HOME / ".nvm/versions/node").glob("v*/bin"),
+                      key=lambda p: [int(n) for n in re.findall(r"\d+", p.parent.name)])
+    parts = [p for p in os.environ.get("PATH", "").split(os.pathsep)
+             if p and not p.startswith("/mnt/")]
+    if versions:
+        parts.insert(0, str(versions[-1]))
+    os.environ["PATH"] = os.pathsep.join(parts)
+
+
+def log(message):
+    with LOG.open("a") as handle:
+        handle.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {message}\n")
+
+
+def run(command, timeout):
+    return subprocess.run(command, capture_output=True, text=True, timeout=timeout,
+                          stdin=subprocess.DEVNULL, cwd=str(HOME))
+
+
+def check_skills(behind, failures):
+    try:
+        # Exit code 1 can simply mean updates exist, so only the JSON counts.
+        result = run(["npx", "-y", "skills@latest", "check", "-g", "--json"], 300)
+        entries = json.loads(result.stdout)
+        if not isinstance(entries, list) or not entries:
+            raise ValueError("expected a non-empty list")
+        for entry in entries:
+            status, name = entry["status"], entry["name"]
+            if status in ("outdated", "missing"):
+                behind.append(name)
+            elif status == "modified":
+                behind.append(f"{name} (edited locally)")
+            elif status != "up_to_date":
+                failures.append(f"skills check for {name}: {status} {entry.get('error', '')}")
+    except Exception as error:  # any failure must be visible, never "up to date"
+        failures.append(f"skills check: {error}")
+
+
+def check_impeccable(behind, failures):
+    try:
+        result = run(["curl", "-fsS", "-m", "30", "-A", "abdullah-skills-check", API], 60)
+        if result.returncode:
+            raise ValueError(result.stderr.strip() or f"curl exit {result.returncode}")
+        latest = json.loads(result.stdout)["skills"]
+        installed = set()
+        for path in IMPECCABLE:
+            match = re.search(r"^\s*version:\s*[\"']?([\w.+-]+)", path.read_text(), re.M)
+            if not match:
+                raise ValueError(f"no version: line in {path}")
+            installed.add(match.group(1))
+        if installed != {latest}:
+            behind.append(f"impeccable {'/'.join(sorted(installed))} -> {latest}")
+    except Exception as error:
+        failures.append(f"impeccable check: {error}")
+
+
+def age(path):
+    return time.time() - path.stat().st_mtime if path.exists() else float("inf")
+
+
+def main():
+    STATE.mkdir(parents=True, exist_ok=True)
+    lock = (STATE / "check.lock").open("w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("Another check is already running.")
+        return 0
+    success, attempt = STATE / "last-success", STATE / "last-attempt"
+    if "--if-due" in sys.argv and (age(success) < WEEK or age(attempt) < DAY):
+        return 0
+    attempt.touch()
+    use_wsl_node()
+
+    behind, failures = [], []
+    check_skills(behind, failures)
+    check_impeccable(behind, failures)
+
+    for failure in failures:
+        log(failure)
+    if behind:
+        line = f"Skill updates available: {', '.join(behind)}. Run skills-update."
+        if failures:
+            line += f" Some checks failed (see {LOG})."
+        OUTDATED.write_text(line + "\n")
+    elif failures:
+        # Keep an earlier "updates available" line; never leave the file empty.
+        if not OUTDATED.exists() or not OUTDATED.read_text().strip():
+            OUTDATED.write_text(f"Skill update check failed (see {LOG}).\n")
+    else:
+        OUTDATED.write_text("")
+    if not failures:
+        success.touch()
+    print(OUTDATED.read_text().strip() or "All skills are up to date.")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
