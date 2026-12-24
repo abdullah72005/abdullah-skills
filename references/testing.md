@@ -19,7 +19,7 @@ This is its own task, done once over the whole integrated change. Start from the
 3. Choose the cheapest level that exercises the real contract: unit for logic, integration for database, API, queue or auth boundaries, end-to-end only for critical user paths.
 4. Write the fewest tests that catch those bugs. Reuse a TDD test only if it meets the same bar.
 5. **See each new or extended test fail.** Break the behavior it guards (remove the fix, or introduce the named bug), run it, then undo only that deliberate break (never with a command that discards other uncommitted work). A test that stays green proves nothing.
-6. Delete every `tdd_scratch` file, run the suite tests you touched plus directly affected ones, and commit them.
+6. Delete every `tdd_scratch` file you made (a global gitignore can hide them from `git status`; `git ls-files --others --ignored --exclude='*tdd_scratch*'` lists them), run the suite tests you touched plus directly affected ones, and commit them.
 
 ## What a good suite test looks like
 

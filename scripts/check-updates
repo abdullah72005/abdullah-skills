@@ -52,7 +52,7 @@ def check_skills(behind, failures):
         if not isinstance(entries, list) or not entries:
             raise ValueError("expected a non-empty list")
         for entry in entries:
-            status, name = entry["status"], entry["name"]
+            status, name = entry.get("status"), entry.get("name", "?")
             if status in ("outdated", "missing"):
                 behind.append(name)
             elif status == "modified":
@@ -89,7 +89,9 @@ def main():
     STATE.mkdir(parents=True, exist_ok=True)
     lock = (STATE / "check.lock").open("w")
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # A weekly run gives way to another check; a run by hand waits for it.
+        give_way = fcntl.LOCK_NB if "--if-due" in sys.argv else 0
+        fcntl.flock(lock, fcntl.LOCK_EX | give_way)
     except BlockingIOError:
         print("Another check is already running.")
         return 0

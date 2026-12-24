@@ -37,4 +37,4 @@ It backs up, updates the skills and Impeccable, and lists any skill from the tab
 skills-update --undo
 ```
 
-Restores the newest of the last five update backups, skill by skill. The backup taken before the first setup is `~/.local/state/abdullah-skills/backup-2026-12-24/`.
+Restores the newest of the last five update backups, skill by skill, and keeps what it replaced in `~/.local/state/abdullah-skills/pre-undo/`. To go back further, extract an older archive from `update-backups/` over your home folder. The backup taken before the first setup is `~/.local/state/abdullah-skills/backup-2026-12-24/`.

@@ -2,8 +2,9 @@
 """Update the global skills by hand, with a backup.
 
   skills-update          back up, update, verify, check
-  skills-update --undo   restore the newest backup
+  skills-update --undo   restore the newest backup (what it replaces is kept)
 """
+import json
 import os
 import re
 import runpy
@@ -67,6 +68,25 @@ def unit_of(name):
     return Path(*parts)
 
 
+def read_lock():
+    try:
+        return json.loads(LOCK.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def keep_newer_entries(before):
+    """Skills added after the backup stay tracked in the restored lock file."""
+    restored = read_lock()
+    if not before or not restored:
+        return
+    newer = {name: entry for name, entry in before.get("skills", {}).items()
+             if name not in restored.get("skills", {}) and (SKILLS / name).is_dir()}
+    if newer:
+        restored.setdefault("skills", {}).update(newer)
+        LOCK.write_text(json.dumps(restored, indent=2) + "\n")
+
+
 def undo():
     found = archives()
     if not found:
@@ -78,14 +98,20 @@ def undo():
         for unit in units:
             if unit.is_absolute() or ".." in unit.parts or "abdullah-skills" in unit.parts:
                 raise SystemExit(f"Refusing to restore unexpected path: {unit}")
-        for unit in units:  # replace one skill at a time, never a whole skills folder
+        before = read_lock()
+        aside = STATE / "pre-undo" / f"{time.strftime('%Y%m%d-%H%M%S')}-{time.time_ns()}"
+        for unit in units:  # one skill at a time, never a whole skills folder
             path = HOME / unit
-            if path.is_symlink() or path.is_file():
-                path.unlink()
-            elif path.is_dir():
-                shutil.rmtree(path)
+            if os.path.lexists(path):
+                (aside / unit).parent.mkdir(parents=True, exist_ok=True)
+                path.rename(aside / unit)
         archive.extractall(HOME, members)
+    keep_newer_entries(before)
+    for old in sorted((STATE / "pre-undo").glob("*"))[:-KEEP]:
+        shutil.rmtree(old)
     print(f"Restored {len(units)} items from {found[-1]}")
+    print(f"What they replaced is in {aside}")
+    step("check", [sys.executable, str(REPO / "scripts/check-updates")])
     return 0
 
 
