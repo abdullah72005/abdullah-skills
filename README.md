@@ -10,7 +10,7 @@ Name it with your task:
 |---|---|
 | Claude Code | `/abdullah-skills <task>` |
 | Codex and T3 Code | `$abdullah-skills <task>` |
-| OpenCode | `/abdullah-skills <task>`, or "use the abdullah-skills skill" |
+| OpenCode V2 | `@abdullah-skills <task>` |
 
 This folder is the real copy, in `~/.agents/skills`. `~/.claude/skills/abdullah-skills` and `~/projects/abdullah-skills` link to it. Don't link it into `~/.codex/skills`: the orchestrator rejects links that leave its skills folder.
 
