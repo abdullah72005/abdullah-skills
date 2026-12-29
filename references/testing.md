@@ -24,7 +24,7 @@ This is its own task, done once over the whole integrated change. Start from the
 ## What a good suite test looks like
 
 - Catches a realistic bug that no other suite test already catches.
-- Asserts observable outcomes through the public interface, so a behavior-preserving refactor stays green. No tests of private helpers, constant values, message wording or framework behavior.
+- Asserts what users of the code can observe: return values, errors, state read back, what an outside service receives. Judge it by two imagined edits: break the behavior and it must fail; change only the internals and it must pass. No tests of private helpers or framework behavior. A constant, code or message that a caller or another system reads is behavior: pin it.
 - Mocks only slow or external dependencies, and does not assert on the mock unless the outgoing call is the contract.
 - Derives expected values by hand, not with the code under test.
 - Puts variants of one behavior in a table or parametrized test.
