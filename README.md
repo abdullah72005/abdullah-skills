@@ -31,6 +31,10 @@ skills-update
 
 It backs up, updates the skills and Impeccable, and lists any skill from the table that is missing. It never touches this folder.
 
+## Waiting for Lauren Tan's three skills
+
+`.github/workflows/watch-poteto.yml` looks every day for `design-principles`, `project-goals` and `empirical-research` in pstack and in her public repos. When one appears it opens an issue here, which GitHub emails me. Delete the workflow once they're installed. GitHub pauses scheduled workflows after 60 days without repo activity: re-enable it from the Actions tab.
+
 ## Undo
 
 ```bash

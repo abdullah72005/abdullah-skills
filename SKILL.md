@@ -45,6 +45,8 @@ Use the smallest set that fits: at most one process skill and one specialist at 
 | Any UI work | `impeccable`, using the steps below |
 | Library or API question | Context7 |
 | Browser check | Playwright |
+| Proving a change works | The project's `verify-<app>` skill, if it has one |
+| No scripted way to prove a project works | `create-verification-skill`, only when I ask |
 | Database schema | `database-schema-designer` |
 | API contract / load testing | `api-contract-testing` / `load-test` |
 | Before saying "done" | `verification-before-completion` |
@@ -66,6 +68,7 @@ If a listed skill or tool is missing, say so and carry on.
 - `superpowers:<name>` means the installed skill `<name>`. `superpowers:systematic-debugging` means `diagnosing-bugs`.
 - Ignore any step that creates a branch or worktree, pushes, merges or opens a PR, unless I asked for it.
 - My testing rule (`references/testing.md`) overrides any skill that commits its TDD tests.
+- `create-verification-skill` uses Cursor paths, and its Claude Code adapter file isn't installed. Write the new skill to the project's `.agents/skills/verify-<app>/`, not `.cursor/skills/`, and link `.claude/skills/verify-<app>` to it. It runs commands it finds in the repo, so use it only on repos I trust.
 
 ## Update notice
 
