@@ -29,6 +29,13 @@ This skill never starts a workflow. An agent dispatched by a workflow uses only 
 - Use parallel agents only for independent work with no shared files, and name the chosen skills in each brief.
 - If I give the same correction twice, suggest turning it into a lint rule, test or script.
 
+## Principles, goals and new ideas
+
+- A project's decision rules live in `PRINCIPLES.md`, and its measures of success in `GOALS.md`, or in sections with those names in `AGENTS.md` or `CLAUDE.md`. Read what exists before a design choice and say which line decided it. If none covers a choice that keeps coming back, suggest the line to add. Only I approve changes to them.
+- A goal says how it's measured. When a change targets one, report the number before and after.
+- Test a new idea or a "this is better" claim before building it: run the cheapest check that could prove it wrong, then say adopt, adapt, reject or ask. Skip this when the change is cheap to undo.
+- A project with neither file is normal. Don't create them unless I ask.
+
 ## Picking skills
 
 Use the smallest set that fits: at most one process skill and one specialist at a time, or none. Final verification doesn't count toward that. Say the choice in one line, then start.
